@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "glassmenu",
+	"version": "${version}",
+	"name": "Glass Menu",
+	"description": "Client-side utility menu with an iOS 26 Liquid Glass look: Xray, Freecam, Fullbright, Auto Totem and Block Highlight. For private servers where everyone has agreed to cheats.",
+	"authors": [
+		"You and your friends"
+	],
+	"license": "CC0-1.0",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.glassmenu.GlassMenuClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "glassmenu.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
