@@ -3,16 +3,13 @@ package dev.glassmenu.render;
 import java.util.List;
 import java.util.Optional;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.glassmenu.module.BlockHighlight;
 import dev.glassmenu.module.Modules;
 import org.joml.Matrix4f;
@@ -20,9 +17,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.StagedVertexBuffer;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
@@ -31,7 +27,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelTerrainRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelTranslucentRenderContext;
 
 /**
  * Draws translucent boxes through walls using a custom render pipeline.
@@ -42,18 +37,10 @@ public final class BlockHighlightRenderer {
 	/** Slightly larger than a block so the box does not z-fight with the ore's own faces. */
 	private static final float PAD = 0.002F;
 
-	private static final RenderPipeline FILLED_THROUGH_WALLS = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+	private static final RenderPipeline FILLED_THROUGH_WALLS = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("glassmenu", "pipeline/block_highlight"))
-			.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-			.withFragmentShader("core/position_color")
-			.withCull(false)
-			.withVertexShader("core/position_color")
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.QUADS)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
 			.withDepthStencilState(Optional.empty()) // no depth test => visible through walls
-			.build();
+			.build());
 
 	private static final Vector4f COLOR_MODULATOR = new Vector4f(1f, 1f, 1f, 1f);
 	private static final Vector3f MODEL_OFFSET = new Vector3f();
@@ -69,8 +56,8 @@ public final class BlockHighlightRenderer {
 	public static void init() {
 		LevelExtractionEvents.END_EXTRACTION.register(BlockHighlightRenderer::extract);
 		LevelRenderEvents.BEFORE_RENDER_PASS.register(BlockHighlightRenderer::prepare);
-		LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(BlockHighlightRenderer::draw);
-		LevelRenderEvents.AFTER_RENDER_PASS.register(_ -> STAGED_BUFFER.endFrame());
+		// The actual draw call is made from LevelRendererMixin, right after translucent terrain is drawn.
+		LevelRenderEvents.END_MAIN.register(_ -> STAGED_BUFFER.endFrame());
 	}
 
 	private static void extract(LevelExtractionContext context) {
@@ -109,20 +96,18 @@ public final class BlockHighlightRenderer {
 		draw = newDraw;
 	}
 
-	private static void draw(LevelTranslucentRenderContext context) {
-		// Fires once per OIT stage when improved transparency is on; our pipeline only supports the plain pass.
-		if (context.oitStage() != null) return;
+	/** Called by LevelRendererMixin with the render pass that translucent terrain was just drawn into. */
+	public static void draw(RenderPass renderPass) {
 		if (draw == null) return;
 
 		StagedVertexBuffer.ExecuteInfo info = STAGED_BUFFER.getExecuteInfo(draw);
 		if (info == null) return;
 
-		RenderPass renderPass = context.renderPass();
 		GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
 				.writeTransform(RenderSystem.getModelViewMatrixCopy(), COLOR_MODULATOR, MODEL_OFFSET, TEXTURE_MATRIX);
 
 		renderPass.pushDebugGroup(() -> "Glass Menu Block Highlight");
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(FILLED_THROUGH_WALLS, renderPass.activeSubpass()));
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(FILLED_THROUGH_WALLS));
 
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", dynamicTransforms);

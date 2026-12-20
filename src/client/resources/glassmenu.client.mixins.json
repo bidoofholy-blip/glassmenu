@@ -7,7 +7,8 @@
 		"CameraMixin",
 		"EntityMixin",
 		"GameRendererMixin",
-		"KeyboardInputMixin"
+		"KeyboardInputMixin",
+		"LevelRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
